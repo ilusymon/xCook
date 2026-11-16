@@ -1,7 +1,26 @@
 <view class="home-page">
-  <storybook-header title="把日子，煮成喜欢。" subtitle="星厨房 · 今天也要好好吃饭" scene="menu" bind:hometap="goOrder" />
+  <storybook-header title="把日子，煮成喜欢。" scene="menu" bind:hometap="goOrder" />
   <view class="home-body">
-    <text class="home-note">一起点菜，一起做饭，记住每一顿小幸福。</text>
+    <view class="account-card {{partner ? 'account-paired' : ''}}">
+      <view class="account-heading">
+        <text class="account-title" wx:if="{{partner}}">{{user.nickName || '我'}} &amp; {{partner.nickName || '我的搭档'}}</text>
+        <text class="account-title" wx:elif="{{user}}">{{user.nickName ? user.nickName + '，欢迎回来' : '欢迎回来'}}</text>
+        <text class="account-title" wx:else>欢迎来到星厨房</text>
+        <text class="account-badge">{{partner ? '已配对' : invite ? '等待配对' : user ? (pairingLoaded ? '未配对' : '已登录') : (accountBusy ? '登录中' : '未登录')}}</text>
+      </view>
+      <text class="account-description" wx:if="{{partner}}">一起点菜、回应愿望，记录每一顿饭。</text>
+      <text class="account-description" wx:elif="{{user}}">邀请对方加入，一起点菜、记下每顿饭。</text>
+      <text class="account-description" wx:else>登录后，就能邀请对方一起点菜。</text>
+      <text class="pair-error" wx:if="{{accountError}}">{{accountError}}</text>
+      <view class="pair-actions">
+        <button wx:if="{{partner}}" class="pair-button pair-soft" bindtap="showPairingDetails">查看配对详情</button>
+        <block wx:elif="{{user && pairingLoaded}}">
+          <button class="pair-button" bindtap="showInvite">{{invite ? '查看邀请码' : '邀请对方'}}</button>
+          <button class="pair-button pair-outline" bindtap="showJoin">输入邀请码</button>
+        </block>
+        <button wx:else class="pair-button" loading="{{accountBusy}}" disabled="{{accountBusy}}" bindtap="loadAccount">{{user ? '重试加载' : '微信登录'}}</button>
+      </view>
+    </view>
     <button class="home-primary" bindtap="goOrder"><view class="primary-art"><kitchen-art kind="categories" /></view><view><text>今天想吃什么？</text><text class="primary-detail">去菜单选一道喜欢的</text></view><text class="arrow">›</text></button>
     <view class="home-grid">
       <button class="home-item" bindtap="goChef"><view class="item-art"><kitchen-art kind="add" /></view><text>我是大厨</text><text class="item-detail">让小厨房热闹起来</text></button>
@@ -9,5 +28,38 @@
     </view>
     <button class="home-record" bindtap="goOrders"><image src="/images/cartoon/record.svg" mode="aspectFit" /><text>翻翻我们的吃饭手账</text><text>›</text></button>
     <text class="home-footer">♡ 今天的喜欢，就是明天回味的美味。</text>
+  </view>
+  <view wx:if="{{panel}}" class="pair-overlay" bindtap="closePanel" catchtouchmove="ignoreTap">
+    <view class="pair-sheet" catchtap="ignoreTap">
+      <view class="pair-handle"></view>
+      <view class="pair-sheet-heading">
+        <text>{{panel === 'invite' ? '邀请对方配对' : '加入配对'}}</text>
+        <button class="pair-close" bindtap="closePanel" aria-label="关闭">×</button>
+      </view>
+      <view class="pair-tabs">
+        <button class="pair-tab {{panel === 'invite' ? 'pair-tab-active' : ''}}" disabled="{{actionBusy}}" bindtap="showInvite">我的邀请码</button>
+        <button class="pair-tab {{panel === 'join' ? 'pair-tab-active' : ''}}" disabled="{{actionBusy}}" bindtap="showJoin">输入邀请码</button>
+      </view>
+      <block wx:if="{{panel === 'invite'}}">
+        <text class="account-description">请对方登录后，在首页输入这组邀请码。</text>
+        <view class="pair-code" wx:if="{{invite}}">
+          <text class="pair-code-value" selectable>{{invite.code}}</text>
+          <text>等待对方加入 · 24 小时内有效</text>
+        </view>
+        <text class="pair-error" wx:if="{{panelError}}">{{panelError}}</text>
+        <view class="pair-actions">
+          <button wx:if="{{invite}}" class="pair-button" bindtap="copyInvite">复制邀请码</button>
+          <button wx:else class="pair-button" loading="{{actionBusy}}" disabled="{{actionBusy}}" bindtap="createInvite">{{actionBusy ? '生成中' : '生成邀请码'}}</button>
+        </view>
+      </block>
+      <block wx:else>
+        <text class="account-description">输入对方发来的 6 位数字邀请码。</text>
+        <input class="pair-input" type="number" maxlength="8" value="{{code}}" bindinput="enterCode" bindconfirm="joinPairing" placeholder="输入 6 位邀请码" confirm-type="done" disabled="{{actionBusy}}" />
+        <text class="pair-error" wx:if="{{panelError}}">{{panelError}}</text>
+        <view class="pair-actions">
+          <button class="pair-button" bindtap="joinPairing" loading="{{actionBusy}}" disabled="{{!codeReady || actionBusy}}">确认配对</button>
+        </view>
+      </block>
+    </view>
   </view>
 </view>

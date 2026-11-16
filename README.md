@@ -2,13 +2,13 @@
 
 > 属于我们的小厨房
 
-星厨房是一款情侣点餐微信小程序。一方把想吃的完整菜单加入「愿望单」，另一方在「厨师端」接下愿望并逐道制作。当前版本采用共享厨房：分类、菜品和厨师端愿望池共享，吃货端愿望与日常记录按登录用户展示。愿望单是唯一业务入口，不包含支付或情侣绑定。
+星厨房是一款情侣点餐微信小程序。一方把想吃的完整菜单加入「愿望单」，另一方在「厨师端」接下愿望并逐道制作。当前版本采用共享厨房：分类、菜品和厨师端愿望池共享，吃货端愿望与日常记录按登录用户展示。首页支持微信登录和双人配对。登录后可生成 6 位邀请码，对方输入并确认后，双方首页会显示配对状态。邀请码有效期为 24 小时，配对成功后失效。配对用于记录搭档关系，厨房仍使用上述共享规则。
 
 当前版本已将原来的「微信云开发 + 云数据库 + GitCode 图床」方案，替换为：
 
 - `Go` 后端服务
 - `MySQL` 业务数据库
-- `MinIO` 图片存储
+- 七牛云 Kodo 或 MinIO 图片存储
 - 小程序侧 `HTTP API + 轮询` 替代 `wx.cloud + watch`
 
 ## 功能特性
@@ -34,7 +34,7 @@
 | UI 组件 | 原生组件与公共导航、主题样式 |
 | 后端 | Go + Gin |
 | 数据库 | MySQL + GORM |
-| 图片存储 | MinIO |
+| 图片存储 | 七牛云 Kodo / MinIO |
 | 鉴权 | 微信登录 + JWT |
 | 实时更新 | 小程序轮询 |
 
@@ -64,11 +64,11 @@ cp .env.example .env
 按需修改 `.env`：
 
 - `MYSQL_*` 指向你的 MySQL
-- `MINIO_*` 指向你的 MinIO
+- `IMAGE_STORAGE_PROVIDER` 默认使用 `minio`，由 `MINIO_*` 指定连接配置。使用七牛时设置为 `qiniu`，并填写 `QINIU_*`
 - `WECHAT_APP_ID` / `WECHAT_APP_SECRET` 填小程序后台配置
 - 本地联调时可先保留 `WECHAT_ALLOW_DEBUG_AUTH=true`
 
-MySQL 和 MinIO 需独立部署，不由本项目的 Compose 启动。通过 Docker Compose
+MySQL 和自建 MinIO 需独立部署。通过 Docker Compose
 运行后端时，如果依赖服务运行在宿主机，请将 `MYSQL_HOST` 和
 `MINIO_ENDPOINT` 中的主机名设置为 `host.docker.internal`；如果依赖服务运行
 在其他机器上，则填写其实际可访问地址。
@@ -125,7 +125,8 @@ cp secret.config.example.js secret.config.js
 编辑 `secret.config.js`：
 
 - `API_BASE_URL`: 后端地址
-- `IMAGE_BASE_URL`: 图片访问根地址，例如 `http://127.0.0.1:9000/xcook-images`
+- `IMAGE_BASE_URL` 为图片访问根地址。MinIO 示例为 `http://127.0.0.1:9000/xcook-images`，七牛使用绑定的 HTTPS 域名，例如 `https://img.example.com`
+- `LEGACY_IMAGE_BASE_URL` 可选。迁移完成后填入旧的 MinIO 图片根地址，已有的完整 URL 也会映射到七牛
 - `POLL_INTERVAL`: 愿望单轮询间隔，默认 `5000`
 - `DEBUG_OPEN_ID`: 本地调试可填一个固定值；正式环境留空
 
@@ -164,7 +165,10 @@ backend/internal/migrate/sql/
 
 ### 登录与上传
 - `POST /api/auth/login`：微信登录换取 JWT
-- `POST /api/uploads/images`：上传图片到 MinIO
+- `GET /api/pairing`：查看自己的搭档或有效邀请码
+- `POST /api/pairing/invite`：获取或生成自己的邀请码
+- `POST /api/pairing/join`：提交 `{"code":"012345"}` 完成配对
+- `POST /api/uploads/images` 上传图片到配置的对象存储
 
 ### 业务接口
 
@@ -195,15 +199,22 @@ backend/internal/migrate/sql/
 ## 迁移说明
 
 - `miniprogram/utils/cloud.js` 已改为 HTTP API 封装，页面调用方式基本不变
-- `miniprogram/utils/upload.js` 已改为上传到后端，再由后端写入 MinIO
+- `miniprogram/utils/upload.js` 先上传到后端，再由后端写入对象存储
 - 原来的 `watch` 实时监听已替换为前端轮询
 - 数据库继续使用历史 `orders` 表保存愿望单，旧 `/api/orders` 接口仅作兼容
+
+### 从 MinIO 切换到七牛云
+
+1. 在七牛控制台建图片专用空间，并绑定支持公开读取的自定义 HTTPS CDN 域名。大陆加速域名需完成 ICP 备案。[七牛域名配置](https://developer.qiniu.com/kodo/kb/5859/domain-name-to-access-the-storage-space)
+2. 从空间概览取得 S3 空间名和区域 ID，填写 `QINIU_S3_BUCKET`、`QINIU_REGION`，并把图片域名填到 `QINIU_PUBLIC_BASE_URL`。在后端 `.env` 中配置此空间的上传密钥。[七牛 S3 空间与区域](https://developer.qiniu.com/kodo/4088/s3-access-domainname)
+3. 迁移 MinIO 桶内的对象，保留 `images/` 和 `originals/` 下的原始对象键。切换前暂停旧端上传并补齐最后一次增量，核对迁移结果，再用新域名验证旧图。相对路径记录可以继续使用。[七牛迁移指南](https://developer.qiniu.com/kodo/12666/set-data-migration)
+4. 将后端存储切换为 `qiniu`，小程序的 `IMAGE_BASE_URL` 同步改成新域名。若存在指向 MinIO 的历史完整 URL，填入 `LEGACY_IMAGE_BASE_URL`。用真机验证旧图显示、新图上传和新图显示。
 
 ## 注意事项
 
 - 正式环境必须配置 `WECHAT_APP_ID` 和 `WECHAT_APP_SECRET`
 - 本地开发若使用真机，请在小程序后台配置合法 request 域名
-- MinIO 返回的是公开访问 URL，建议给存储桶配置只读访问
+- 图片 URL 供小程序直接读取，写入权限由后端密钥控制
 - 当前项目通过 `golang-migrate` 初始化和升级表结构
 
 ## License

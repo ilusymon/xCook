@@ -49,6 +49,24 @@ function load(file, { app, modules = {}, wx: wxOverrides = {}, timers = [] } = {
 
 const event = dataset => ({ currentTarget: { dataset } })
 
+test('Qiniu image URLs work with relative paths and historical MinIO URLs', () => {
+  const media = load('utils/media.js', { modules: { './api': {
+    getImageBaseUrl: () => 'https://img.example.com',
+    LEGACY_IMAGE_BASE_URL: 'https://minio.example.com/xcook-images'
+  } } })
+  const path = 'images/20260408/photo.jpg'
+  const legacy = `https://minio.example.com/xcook-images/${path}`
+  const current = `https://img.example.com/${path}`
+  const external = `https://minio.example.com/other-bucket/${path}`
+  assert.equal(media.resolveMediaUrl(path), current)
+  assert.equal(media.resolveMediaUrl(legacy), current)
+  assert.equal(media.resolveMediaUrl(external), external)
+  assert.equal(media.resolveMediaUrl('wxfile://photo.jpg'), 'wxfile://photo.jpg')
+  assert.equal(media.toMediaPath(legacy), path)
+  assert.equal(media.toMediaPath(current), path)
+  assert.equal(media.toMediaPath(external), external)
+})
+
 test('image upload sends the original file and uses the compressed image for display', async () => {
   const uploaded = []
   const upload = load('utils/upload.js', { modules: {

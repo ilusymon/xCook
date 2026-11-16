@@ -11,6 +11,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -27,10 +28,11 @@ const (
 	compressedJPEGQuality  = 82
 )
 
-type MinioService struct {
+type ImageService struct {
 	client        *minio.Client
 	bucket        string
 	publicBaseURL string
+	putOptions    minio.PutObjectOptions
 }
 
 type UploadResult struct {
@@ -40,29 +42,49 @@ type UploadResult struct {
 	OriginalURL  string `json:"originalUrl"`
 }
 
-func NewMinioService(cfg config.MinIOConfig) (*MinioService, error) {
-	client, err := minio.New(cfg.Endpoint, &minio.Options{
+func NewImageService(cfg config.ImageStorageConfig) (*ImageService, error) {
+	options := &minio.Options{
 		Creds:  credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),
 		Secure: cfg.UseSSL,
-	})
-	if err != nil {
-		return nil, err
+		Region: cfg.Region,
 	}
-
-	service := &MinioService{
-		client:        client,
+	service := &ImageService{
 		bucket:        cfg.Bucket,
 		publicBaseURL: strings.TrimRight(cfg.PublicBaseURL, "/"),
 	}
+	switch cfg.Provider {
+	case "minio":
+		service.publicBaseURL += "/" + cfg.Bucket
+	case "qiniu":
+		if cfg.Region == "" || cfg.Bucket == "" || cfg.AccessKey == "" || cfg.SecretKey == "" {
+			return nil, fmt.Errorf("qiniu storage requires QINIU_REGION, QINIU_S3_BUCKET, QINIU_ACCESS_KEY and QINIU_SECRET_KEY")
+		}
+		publicURL, err := url.Parse(service.publicBaseURL)
+		if err != nil || publicURL.Scheme != "https" || publicURL.Hostname() == "" || publicURL.User != nil || publicURL.Path != "" || publicURL.RawQuery != "" || publicURL.ForceQuery || publicURL.Fragment != "" {
+			return nil, fmt.Errorf("QINIU_PUBLIC_BASE_URL must be an HTTPS image domain")
+		}
+		options.BucketLookup = minio.BucketLookupPath
+		service.putOptions = minio.PutObjectOptions{SendContentMd5: true, DisableContentSha256: true}
+	default:
+		return nil, fmt.Errorf("unsupported IMAGE_STORAGE_PROVIDER %q", cfg.Provider)
+	}
 
-	if err := service.ensureBucket(context.Background()); err != nil {
+	client, err := minio.New(cfg.Endpoint, options)
+	if err != nil {
 		return nil, err
+	}
+	service.client = client
+
+	if cfg.Provider == "minio" {
+		if err := service.ensureBucket(context.Background()); err != nil {
+			return nil, err
+		}
 	}
 
 	return service, nil
 }
 
-func (s *MinioService) UploadImage(ctx context.Context, file multipart.File, header *multipart.FileHeader) (*UploadResult, error) {
+func (s *ImageService) UploadImage(ctx context.Context, file multipart.File, header *multipart.FileHeader) (*UploadResult, error) {
 	defer file.Close()
 
 	content, err := io.ReadAll(file)
@@ -81,16 +103,15 @@ func (s *MinioService) UploadImage(ctx context.Context, file multipart.File, hea
 	}
 
 	originalPath := s.generateObjectName("originals", header.Filename)
-	if _, err := s.client.PutObject(ctx, s.bucket, originalPath, bytes.NewReader(content), int64(len(content)), minio.PutObjectOptions{
-		ContentType: contentType,
-	}); err != nil {
+	options := s.putOptions
+	options.ContentType = contentType
+	if _, err := s.client.PutObject(ctx, s.bucket, originalPath, bytes.NewReader(content), int64(len(content)), options); err != nil {
 		return nil, err
 	}
 
 	compressedPath := s.generateObjectName("images", compressedFilename)
-	if _, err := s.client.PutObject(ctx, s.bucket, compressedPath, bytes.NewReader(compressedContent), int64(len(compressedContent)), minio.PutObjectOptions{
-		ContentType: compressedType,
-	}); err != nil {
+	options.ContentType = compressedType
+	if _, err := s.client.PutObject(ctx, s.bucket, compressedPath, bytes.NewReader(compressedContent), int64(len(compressedContent)), options); err != nil {
 		return nil, err
 	}
 
@@ -102,7 +123,7 @@ func (s *MinioService) UploadImage(ctx context.Context, file multipart.File, hea
 	}, nil
 }
 
-func (s *MinioService) ensureBucket(ctx context.Context) error {
+func (s *ImageService) ensureBucket(ctx context.Context) error {
 	exists, err := s.client.BucketExists(ctx, s.bucket)
 	if err != nil {
 		return err
@@ -128,7 +149,7 @@ func (s *MinioService) ensureBucket(ctx context.Context) error {
 	return s.client.SetBucketPolicy(ctx, s.bucket, policy)
 }
 
-func (s *MinioService) generateObjectName(prefix, filename string) string {
+func (s *ImageService) generateObjectName(prefix, filename string) string {
 	ext := strings.ToLower(filepath.Ext(filename))
 	if ext == "" {
 		ext = ".jpg"
@@ -145,8 +166,8 @@ func (s *MinioService) generateObjectName(prefix, filename string) string {
 	)
 }
 
-func (s *MinioService) objectURL(path string) string {
-	return fmt.Sprintf("%s/%s/%s", s.publicBaseURL, s.bucket, strings.TrimLeft(path, "/"))
+func (s *ImageService) objectURL(path string) string {
+	return s.publicBaseURL + "/" + strings.TrimLeft(path, "/")
 }
 
 func detectContentType(content []byte, filename string) string {

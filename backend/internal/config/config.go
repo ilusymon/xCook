@@ -10,10 +10,10 @@ import (
 )
 
 type Config struct {
-	App    AppConfig
-	MySQL  MySQLConfig
-	MinIO  MinIOConfig
-	Wechat WechatConfig
+	App          AppConfig
+	MySQL        MySQLConfig
+	ImageStorage ImageStorageConfig
+	Wechat       WechatConfig
 }
 
 type AppConfig struct {
@@ -34,8 +34,10 @@ type MySQLConfig struct {
 	Loc       string
 }
 
-type MinIOConfig struct {
+type ImageStorageConfig struct {
+	Provider      string
 	Endpoint      string
+	Region        string
 	AccessKey     string
 	SecretKey     string
 	UseSSL        bool
@@ -69,19 +71,38 @@ func Load() Config {
 			ParseTime: getEnvBool("MYSQL_PARSE_TIME", true),
 			Loc:       getEnv("MYSQL_LOC", "Local"),
 		},
-		MinIO: MinIOConfig{
-			Endpoint:      getEnv("MINIO_ENDPOINT", "127.0.0.1:9000"),
-			AccessKey:     getEnv("MINIO_ACCESS_KEY", "minioadmin"),
-			SecretKey:     getEnv("MINIO_SECRET_KEY", "minioadmin"),
-			UseSSL:        getEnvBool("MINIO_USE_SSL", false),
-			Bucket:        getEnv("MINIO_BUCKET", "xcook-images"),
-			PublicBaseURL: getEnv("MINIO_PUBLIC_BASE_URL", "http://127.0.0.1:9000"),
-		},
+		ImageStorage: loadImageStorage(),
 		Wechat: WechatConfig{
 			AppID:          getEnv("WECHAT_APP_ID", ""),
 			AppSecret:      getEnv("WECHAT_APP_SECRET", ""),
 			AllowDebugAuth: getEnvBool("WECHAT_ALLOW_DEBUG_AUTH", true),
 		},
+	}
+}
+
+func loadImageStorage() ImageStorageConfig {
+	provider := getEnv("IMAGE_STORAGE_PROVIDER", "minio")
+	if provider == "qiniu" {
+		region := getEnv("QINIU_REGION", "")
+		return ImageStorageConfig{
+			Provider:      provider,
+			Endpoint:      "s3." + region + ".qiniucs.com",
+			Region:        region,
+			AccessKey:     getEnv("QINIU_ACCESS_KEY", ""),
+			SecretKey:     getEnv("QINIU_SECRET_KEY", ""),
+			UseSSL:        true,
+			Bucket:        getEnv("QINIU_S3_BUCKET", ""),
+			PublicBaseURL: getEnv("QINIU_PUBLIC_BASE_URL", ""),
+		}
+	}
+	return ImageStorageConfig{
+		Provider:      provider,
+		Endpoint:      getEnv("MINIO_ENDPOINT", "127.0.0.1:9000"),
+		AccessKey:     getEnv("MINIO_ACCESS_KEY", "minioadmin"),
+		SecretKey:     getEnv("MINIO_SECRET_KEY", "minioadmin"),
+		UseSSL:        getEnvBool("MINIO_USE_SSL", false),
+		Bucket:        getEnv("MINIO_BUCKET", "xcook-images"),
+		PublicBaseURL: getEnv("MINIO_PUBLIC_BASE_URL", "http://127.0.0.1:9000"),
 	}
 }
 

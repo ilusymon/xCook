@@ -2,13 +2,16 @@ const api = require('./api')
 
 function resolveMediaUrl(path) {
   if (!path) return ''
-  if (isAbsoluteUrl(path) || isLocalPath(path)) {
-    return path
-  }
+  if (isLocalPath(path)) return path
 
   const base = api.getImageBaseUrl()
-  if (!base) {
-    return path
+  if (!base) return path
+
+  if (isAbsoluteUrl(path)) {
+    const legacyBase = api.LEGACY_IMAGE_BASE_URL
+    return legacyBase && path.startsWith(`${legacyBase}/`)
+      ? `${base}${path.slice(legacyBase.length)}`
+      : path
   }
 
   return `${base}/${String(path).replace(/^\/+/, '')}`
@@ -26,6 +29,10 @@ function toMediaPath(value) {
   const base = api.getImageBaseUrl()
   if (base && value.startsWith(`${base}/`)) {
     return value.slice(base.length + 1)
+  }
+  const legacyBase = api.LEGACY_IMAGE_BASE_URL
+  if (base && legacyBase && value.startsWith(`${legacyBase}/`)) {
+    return value.slice(legacyBase.length + 1)
   }
 
   return value

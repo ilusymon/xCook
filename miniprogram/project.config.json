@@ -2,9 +2,16 @@
   "miniprogramRoot": "./",
   "packOptions": {
     "ignore": [
-      { "type": "folder", "value": "tests" },
-      { "type": "folder", "value": "miniprogram_npm" }
-    ]
+      {
+        "value": "tests",
+        "type": "folder"
+      },
+      {
+        "value": "miniprogram_npm",
+        "type": "folder"
+      }
+    ],
+    "include": []
   },
   "setting": {
     "urlCheck": true,
@@ -31,10 +38,20 @@
     },
     "packNpmManually": false,
     "packNpmRelationList": [],
-    "useStaticServer": true
+    "useStaticServer": true,
+    "compileWorklet": false,
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "useCompilerPlugins": false,
+    "condition": false
   },
-  "appid": "your-appid-here",
+  "appid": "wx167ec4dc5c054ead",
   "projectname": "星厨房",
   "libVersion": "2.32.3",
-  "condition": {}
+  "condition": {},
+  "compileType": "miniprogram",
+  "simulatorPluginLibVersion": {},
+  "editorSetting": {}
 }

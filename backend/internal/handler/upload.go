@@ -9,11 +9,11 @@ import (
 )
 
 type UploadHandler struct {
-	minioService *storage.MinioService
+	images *storage.ImageService
 }
 
-func NewUploadHandler(minioService *storage.MinioService) *UploadHandler {
-	return &UploadHandler{minioService: minioService}
+func NewUploadHandler(images *storage.ImageService) *UploadHandler {
+	return &UploadHandler{images: images}
 }
 
 func (h *UploadHandler) UploadImage(c *gin.Context) {
@@ -29,7 +29,7 @@ func (h *UploadHandler) UploadImage(c *gin.Context) {
 		return
 	}
 
-	result, err := h.minioService.UploadImage(c.Request.Context(), file, fileHeader)
+	result, err := h.images.UploadImage(c.Request.Context(), file, fileHeader)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
 		return

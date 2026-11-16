@@ -36,7 +36,7 @@ func New() (*App, error) {
 		return nil, err
 	}
 
-	minioService, err := storage.NewMinioService(cfg.MinIO)
+	imageService, err := storage.NewImageService(cfg.ImageStorage)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func New() (*App, error) {
 
 	authHandler := handler.NewAuthHandler(tokenManager, wechatClient, functionService, cfg.Wechat.AllowDebugAuth)
 	restHandler := handler.NewRestHandler(functionService)
-	uploadHandler := handler.NewUploadHandler(minioService)
+	uploadHandler := handler.NewUploadHandler(imageService)
 
 	router := gin.Default()
 	router.GET("/healthz", func(c *gin.Context) {
@@ -58,6 +58,9 @@ func New() (*App, error) {
 	api := router.Group("/api", middleware.AuthRequired(tokenManager))
 	api.GET("/users/me", restHandler.GetCurrentUser)
 	api.PATCH("/users/me", restHandler.UpdateCurrentUser)
+	api.GET("/pairing", restHandler.GetPairing)
+	api.POST("/pairing/invite", restHandler.CreatePairingInvite)
+	api.POST("/pairing/join", restHandler.JoinPairing)
 	api.GET("/categories", restHandler.ListCategories)
 	api.GET("/menu", restHandler.GetMenu)
 	api.GET("/dishes/:id", restHandler.GetDish)

@@ -16,9 +16,11 @@ module.exports = {
   API_BASE_URL: 'http://127.0.0.1:8080',
 
   // 图片访问根地址
-  // 数据库只存相对路径，例如 images/20260408/xxx.jpg
-  // 这里建议配置成 MinIO 桶地址，例如 http://127.0.0.1:9000/xcook-images
+  // 相对路径示例：images/20260408/xxx.jpg
+  // 本地 MinIO 使用含桶名的地址。七牛使用绑定的 HTTPS 图片域名。
   IMAGE_BASE_URL: 'http://127.0.0.1:9000/xcook-images',
+  // 旧图片已迁完时填写，可把此前保存的完整 MinIO 地址映射到新域名。
+  LEGACY_IMAGE_BASE_URL: '',
 
   // 轮询间隔（毫秒）
   POLL_INTERVAL: 5000,

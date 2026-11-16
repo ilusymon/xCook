@@ -7,6 +7,7 @@ try {
 
 const API_BASE_URL = (secretConfig.API_BASE_URL || '').replace(/\/$/, '')
 const IMAGE_BASE_URL = (secretConfig.IMAGE_BASE_URL || '').replace(/\/$/, '')
+const LEGACY_IMAGE_BASE_URL = (secretConfig.LEGACY_IMAGE_BASE_URL || '').replace(/\/$/, '')
 const DEBUG_OPEN_ID = secretConfig.DEBUG_OPEN_ID || ''
 const POLL_INTERVAL = Number(secretConfig.POLL_INTERVAL || 5000)
 const TOKEN_KEY = 'xcook_token'
@@ -180,5 +181,6 @@ module.exports = {
   getToken,
   getBaseUrl,
   getImageBaseUrl,
+  LEGACY_IMAGE_BASE_URL,
   POLL_INTERVAL
 }

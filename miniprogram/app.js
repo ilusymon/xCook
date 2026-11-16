@@ -1,9 +1,12 @@
 const cloud = require('./utils/cloud')
+const api = require('./utils/api')
 
 App({
   onLaunch() {
     this.loadCart()
-    this.loadUserInfo()
+    if (api.getToken()) {
+      this.loadUserInfo().catch(err => console.error('初始化用户信息失败', err))
+    }
   },
 
   globalData: {
@@ -17,15 +20,17 @@ App({
 
   // 加载用户信息
   loadUserInfo() {
-    return cloud.getUserInfo().then(user => {
-      if (user) {
+    if (!this.userRequest) {
+      this.userRequest = cloud.getUserInfo().then(user => {
         this.globalData.userInfo = user
         this.globalData.openid = user.openid
         this.globalData.role = user.role
-      }
-    }).catch(err => {
-      console.error('初始化用户信息失败', err)
-    })
+        return user
+      }).finally(() => {
+        this.userRequest = null
+      })
+    }
+    return this.userRequest
   },
 
   // 加载购物车

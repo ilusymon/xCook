@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/minio/minio-go/v7"
+	"xcook/backend/internal/config"
 )
 
 func TestUploadImagePreservesOriginalAndReturnsCompressedPath(t *testing.T) {
@@ -21,25 +21,28 @@ func TestUploadImagePreservesOriginalAndReturnsCompressedPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	objects := map[string][]byte{}
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPut {
 			t.Errorf("unexpected method: %s", r.Method)
+		}
+		if !strings.HasPrefix(r.URL.Path, "/photos-s3/") || !strings.Contains(r.Header.Get("Authorization"), "/cn-east-1/s3/aws4_request") || r.Header.Get("Content-MD5") == "" {
+			t.Errorf("expected signed Qiniu S3 upload with a content checksum, got %s", r.URL.Path)
 		}
 		content, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Error(err)
 		}
-		objects[strings.TrimPrefix(r.URL.Path, "/photos/")] = content
+		objects[strings.TrimPrefix(r.URL.Path, "/photos-s3/")] = content
 		w.Header().Set("ETag", `"test"`)
 	}))
 	defer server.Close()
-	client, err := minio.New(strings.TrimPrefix(server.URL, "https://"), &minio.Options{
-		Region: "us-east-1", Secure: true, Transport: server.Client().Transport,
+	service, err := NewImageService(config.ImageStorageConfig{
+		Provider: "qiniu", Endpoint: strings.TrimPrefix(server.URL, "http://"), Region: "cn-east-1",
+		Bucket: "photos-s3", AccessKey: "test-access", SecretKey: "test-secret", PublicBaseURL: "https://img.example.com/",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := &MinioService{client: client, bucket: "photos", publicBaseURL: server.URL}
 	// Use a multipart file so the test exercises the same input as the handler.
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
@@ -77,7 +80,7 @@ func TestUploadImagePreservesOriginalAndReturnsCompressedPath(t *testing.T) {
 	if format != "jpeg" || compressed.Bounds().Dx() != 1280 || compressed.Bounds().Dy() != 640 {
 		t.Fatalf("unexpected compressed image: %s %v", format, compressed.Bounds())
 	}
-	if !strings.HasPrefix(result.Path, "images/") || result.URL != service.objectURL(result.Path) || result.OriginalURL != service.objectURL(result.OriginalPath) {
+	if !strings.HasPrefix(result.Path, "images/") || result.URL != "https://img.example.com/"+result.Path || result.OriginalURL != "https://img.example.com/"+result.OriginalPath {
 		t.Fatalf("unexpected result: %+v", result)
 	}
 }
