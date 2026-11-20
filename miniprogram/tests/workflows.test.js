@@ -368,11 +368,13 @@ test('cooking progress updates once and is read from the mutation response', asy
 
 test('main package stays within 2 MiB without archived artwork or tests', () => {
   let bytes = 0
+  const ignoredFolders = require('../project.config.json').packOptions.ignore
+    .filter(item => item.type === 'folder').map(item => path.resolve(root, item.value))
   function visit(folder) {
     for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
       const file = path.join(folder, entry.name)
       if (entry.isDirectory()) {
-        if (!['package-chef', 'package-order', 'node_modules', 'miniprogram_npm', 'tests'].includes(entry.name)) visit(file)
+        if (!['package-chef', 'package-order', 'node_modules'].includes(entry.name) && !ignoredFolders.includes(file)) visit(file)
       } else if (!['project.private.config.json', 'secret.config.js'].includes(entry.name)) bytes += fs.statSync(file).size
     }
   }
@@ -451,4 +453,38 @@ test('polling reports failures, recovers unchanged data and ignores closed respo
   await flush()
   assert.equal(changes.length, 2)
   assert.equal(timers.length, 0)
+})
+
+test('welcome home opens the menu through one button and dish creation through its footer link', () => {
+  const routes = []
+  const navigation = load('utils/navigation.js', { wx: {
+    getWindowInfo: () => ({ statusBarHeight: 44, windowWidth: 375 }),
+    getMenuButtonBoundingClientRect: () => ({ top: 50, height: 32, left: 280 })
+  } })
+  const home = load('pages/index/index.js', { modules: { '../../utils/navigation': navigation }, wx: {
+    switchTab: options => routes.push(['switchTab', options.url])
+  } })
+  home.onLoad()
+  assert.equal(home.data.navigationHeight, 88)
+  home.goOrder()
+  assert.deepEqual(routes, [['switchTab', '/pages/order/menu/index']])
+  assert.ok(manifest.tabBar.list.some(tab => `/${tab.pagePath}` === routes[0][1]))
+  const template = fs.readFileSync(path.join(root, 'pages/index/index.wxml'), 'utf8')
+  assert.deepEqual([...template.matchAll(/<button\b[^>]*>([^<]+)<\/button>/g)].map(match => match[1]), ['查看美食'])
+  assert.match(template, /<text>记录您的美食：<\/text>/)
+  const createLink = template.match(/<navigator\b[^>]*\burl="([^"]+)"[^>]*>创建菜品<\/navigator>/)
+  assert.ok(createLink)
+  assert.equal(createLink[1], '/package-chef/pages/dish-edit/index')
+  assert.ok(pages.includes(createLink[1].slice(1)))
+  assert.match(template, /<swiper\b[^>]*\bautoplay\b[^>]*\bcircular\b[^>]*\bindicator-dots\b/)
+  assert.match(template, /<text class="welcome-heading">小小厨<\/text>/)
+  assert.match(template, /<text class="welcome-description">♡ 今天的喜欢，\s*就是明天回味的美味。<\/text>/)
+  assert.equal(home.data.welcomeImages.length, 3)
+  for (const src of home.data.welcomeImages) {
+    assert.ok(fs.existsSync(path.join(root, src)), `missing home artwork: ${src}`)
+  }
+  for (const [, handler] of template.matchAll(/bindtap="([^"]+)"/g)) {
+    assert.equal(typeof home[handler], 'function', `missing home handler: ${handler}`)
+  }
+  assert.equal(home.onShow, undefined)
 })

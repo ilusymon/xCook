@@ -9,6 +9,10 @@
       {
         "value": "miniprogram_npm",
         "type": "folder"
+      },
+      {
+        "value": "images/heytea",
+        "type": "folder"
       }
     ],
     "include": []

@@ -1,10 +1,8 @@
 {
-  "usingComponents": {
-    "storybook-header": "/components/storybook-header/index",
-    "dish-art": "/components/dish-art/index",
-    "kitchen-art": "/components/kitchen-art/index"
-  },
+  "usingComponents": {},
   "navigationStyle": "custom",
-  "backgroundColor": "#DFF3FF",
-  "backgroundTextStyle": "dark"
+  "backgroundColor": "#FFFFFF",
+  "backgroundTextStyle": "dark",
+  "navigationBarTextStyle": "black",
+  "disableScroll": false
 }
